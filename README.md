@@ -65,11 +65,11 @@ From another machine, tunnel the port: `ssh -L 9222:127.0.0.1:9222 your-mac`. Th
 On the Mac, agents can also talk to the wall from the shell. Put these lines in your agent's instructions:
 
 ```sh
-agent-screen say  9222 "invoice bot" "Downloads the December invoices"   # label the newest tab
-agent-screen wait 9222 "invoice bot" "Needs the code from your phone"    # the tab turns amber and stays open
-agent-screen done 9222                                                   # stop waiting
-agent-screen keep 9222 240                                               # do not close this tab for 240 minutes
-agent-screen list                                                        # what is open now
+agent-screen say  9222 "invoice bot" "Downloads the invoices"      # label the newest tab
+agent-screen wait 9222 "invoice bot" "Needs the code from a phone" # amber, stays open
+agent-screen done 9222                                             # stop waiting
+agent-screen keep 9222 240                                         # open for 240 minutes
+agent-screen list                                                  # what is open now
 ```
 
 The same over HTTP: [docs/api.md](docs/api.md).
@@ -102,7 +102,13 @@ A page you are looking at right now is never touched. Closed tabs stay in "Recen
   "labels": { "invoices.mjs": "Invoice bot" },
   "quick": { "Invoice bot": 10 },
   "profiles": [
-    { "name": "work", "title": "Work", "note": "Mail and docs", "port": 9222, "userDataDir": "~/.agent-screen/work" }
+    {
+      "name": "work",
+      "title": "Work",
+      "note": "Mail and docs",
+      "port": 9222,
+      "userDataDir": "~/.agent-screen/work"
+    }
   ]
 }
 ```
@@ -140,9 +146,9 @@ after, puts back what got lost, and keeps the original job file in `~/agent-scre
 ## How it works
 
 ```
-your script ──► 127.0.0.1:9222  agent-screen ──► 127.0.0.1:19222  Chrome (started by launchd, hidden)
-                                     │
-                                     └─► http://127.0.0.1:18790  the wall, in the Agents app or any browser
+your script ──► 127.0.0.1:9222 agent-screen ──► 127.0.0.1:19222 Chrome, hidden
+                               │
+                               └──► 127.0.0.1:18790 the wall, in the app or any browser
 ```
 
 `agentscreen.mjs` is one file without dependencies. It passes CDP traffic through and rewrites only the commands that would
@@ -171,10 +177,10 @@ Screen Sharing, and never takes the keyboard. It stays back during full-screen v
 ## Tests
 
 ```sh
-test/canary.sh                              # on the Mac: focus, tab rules, restarts, on a separate empty profile
+test/canary.sh             # on the Mac, on a separate empty profile
 npm install && npx playwright install chromium
-node test/layout.mjs                        # the wall: seven states, two languages, phone to 4K
-node test/soak.mjs                          # the wall under load
+node test/layout.mjs       # the wall: seven states, two languages, phone to 4K
+node test/soak.mjs         # the wall under load
 ```
 
 ## License
