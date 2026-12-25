@@ -15,5 +15,5 @@ for n in $(get 'c.profiles.filter(p=>!p.label&&p.managed!==false).map(p=>p.name+
   sleep 1; stop $P.chrome.${n%:*}; rm -f $L/$P.chrome.${n%:*}.plist
 done
 rm -f $L/$P.plist $L/$P-wall.plist ~/.local/bin/agent-screen $D/{agentscreen.mjs,wall.html,jobs.mjs,switch.mjs,helper,memory.json}
-rm -rf ~/Applications/$NAME.app
+A=~/Applications/$NAME.app; [[ $(/usr/bin/plutil -extract CFBundleIdentifier raw -o - $A/Contents/Info.plist 2>/dev/null) = $P ]] && rm -rf $A
 print "Removed. Left in place: $C and the Chrome profiles it names."

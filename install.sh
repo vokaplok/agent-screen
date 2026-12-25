@@ -22,6 +22,9 @@ get() { $NODE_BIN -e 'const c=JSON.parse(require("fs").readFileSync(process.argv
 PREFIX=$(get prefix io.github.vokaplok); LNG=$(get lang en); PORT=$(get uiPort 18790); NAME=$(get appName Agents); APP=~/Applications/$NAME.app
 [[ -d "$(get chromePath '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' | sed 's#/Contents/.*##')" ]] || die "Google Chrome is not in /Applications."
 
+ours() { [[ $(/usr/bin/plutil -extract CFBundleIdentifier raw -o - $1/Contents/Info.plist 2>/dev/null) = $PREFIX.agent-screen ]]; }
+[[ ! -d $APP ]] || ours $APP || die "$APP belongs to something else. Set another \"appName\" in $D/config.json"
+
 T=$(mktemp -d); trap 'rm -rf $T' EXIT
 print "Building the app"
 APP_NAME=$NAME BUNDLE_ID=$PREFIX.agent-screen UI_PORT=$PORT APP_LANG=$LNG app/build.sh $T >/dev/null
