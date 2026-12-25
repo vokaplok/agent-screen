@@ -1,0 +1,7 @@
+{
+  "lang": "en",
+  "profiles": [
+    { "name": "work", "title": "Work", "note": "Mail, docs, dashboards", "port": 9222, "userDataDir": "~/.agent-screen/work" },
+    { "name": "social", "title": "Social", "note": "Accounts for posting", "port": 9223, "userDataDir": "~/.agent-screen/social" }
+  ]
+}
