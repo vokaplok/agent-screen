@@ -1,0 +1,642 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title>Agents</title>
+<style>
+:root{
+  --bg:#f2f2f0; --surface:#ffffff; --surface2:#e6e6e3; --line:rgba(0,0,0,.10);
+  --text:#1d1d1f; --muted:#64646a; --faint:#8a8a90;
+  --wait:#a45500; --wait-ink:#ffffff; --wait-line:#e0a050;
+  --live:#1f8a3b; --focus:#0a64d8; --err:#b3261e;
+  --gap:1rem; --pad:.55rem; --bw:.14rem;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#131315; --surface:#1c1c1f; --surface2:#242428; --line:rgba(255,255,255,.09);
+    --text:#ececee; --muted:#a3a3a9; --faint:#7d7d84;
+    --wait:#ffb340; --wait-ink:#1d1200; --wait-line:#8a6224;
+    --live:#40d163; --focus:#5aa2ff; --err:#ff8f86;
+  }
+}
+/* one root scale: 30px at 3840x2160, never below 15px */
+html{font-size:clamp(15px, min(.78125vw, 1.3889vh), 48px);background:var(--bg);color:var(--text);-webkit-text-size-adjust:100%}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;height:100vh;height:100dvh;overflow:hidden;display:flex;flex-direction:column;gap:var(--gap);padding:.8rem 1.2rem 1rem;
+  font:400 1rem/1.3 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;font-variant-numeric:tabular-nums;
+  -webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:left}
+button:focus-visible,.tile:focus-visible{outline:.16rem solid var(--focus);outline-offset:.16rem}
+h1,h2,p{margin:0;font-weight:inherit;font-size:inherit}
+.one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+[hidden]{display:none!important}
+
+/* header */
+.top{display:flex;align-items:baseline;gap:1.1rem;font-size:1.2rem;min-height:1.6rem}
+.top h1{font-weight:650}
+#summary,#conn{flex:1 1 auto;min-width:0}
+#conn{color:var(--muted)}
+#clock{color:var(--muted);margin-left:auto}
+
+/* main area */
+main{flex:1 1 auto;min-height:0;position:relative}
+.grid{display:grid;gap:var(--gap);justify-content:center;align-content:center;height:100%;
+  grid-template-columns:repeat(var(--cols,1), var(--tw,1fr))}
+.tile{display:flex;flex-direction:column;gap:.5rem;padding:var(--pad);border:var(--bw) solid transparent;border-radius:.9rem;min-width:0;
+  transition:opacity .35s ease, transform .35s ease, background-color .2s;width:100%}
+.tile:hover{background:var(--surface)}
+.shot{position:relative;height:var(--sh,10rem);border-radius:.5rem;overflow:hidden;background:var(--surface2);box-shadow:0 0 0 1px var(--line)}
+.shot img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top center;display:block}
+.shot img.front{z-index:2}
+.shot .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--faint);font-size:.9rem}
+.meta{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:1rem;align-items:center;padding:0 .15rem}
+.meta>.lines{min-width:0;display:flex;flex-direction:column;gap:.12rem}
+.l1{font-size:calc(1.1rem * var(--k,1));font-weight:600;display:flex;align-items:center;gap:.45rem;min-width:0}
+.l2,.l3{font-size:.9rem;color:var(--muted);display:flex;align-items:center;gap:.45rem;min-width:0}
+.l3 .sep,.l2 .sep{color:var(--faint)}
+.l3 .dur{margin-left:auto;flex:none;padding-left:.6rem}
+.fav{width:1.05em;height:1.05em;flex:none;border-radius:.2em;object-fit:contain}
+.l1 .fav{display:none}
+.dense .l2{display:none}
+.dense .l1 .fav{display:block}
+.dot{width:.5rem;height:.5rem;border-radius:50%;background:var(--live);flex:none}
+.err{display:none;font-size:.9rem;color:var(--err)}
+.has-err .swap{display:none}
+.has-err .err{display:block}
+.btn{display:none;font-size:1rem;font-weight:600;background:var(--wait);color:var(--wait-ink);border-radius:.5rem;padding:.45rem 1.1rem;white-space:nowrap}
+.tile.wait{border-color:var(--wait-line)}
+.tile.wait .btn{display:block}
+.tile{container-type:inline-size}
+@container (max-width:26rem){.tile.wait .btn{display:none}}
+@container (max-width:21rem){.l3 .act,.l3 .sep{display:none}}
+.tile.wait .l3{color:var(--wait)}
+.tile.wait .dot{display:none}
+.enter{opacity:0;transform:scale(.985)}
+.ghost{position:absolute;z-index:5;pointer-events:none}
+.leaving{opacity:0;transform:scale(.985)}
+
+/* quiet */
+#quiet{height:100%;display:flex;flex-direction:column;gap:.9rem}
+#quiet .qhead{font-size:1rem;color:var(--muted)}
+#quiet .grid{flex:1 1 auto;min-height:0;height:auto}
+.card{display:flex;flex-direction:column;gap:.5rem;padding:var(--pad);border:var(--bw) solid transparent;min-width:0;border-radius:.9rem}
+.card .shot{opacity:.92}
+.card .l1{font-size:1.05rem}
+.card .l4{display:flex;align-items:center;gap:.8rem;font-size:.9rem;color:var(--muted);min-width:0}
+.link{color:var(--focus);font-size:.9rem;white-space:nowrap;border-radius:.3rem}
+.link:hover{text-decoration:underline}
+.link[disabled]{color:var(--faint);cursor:default;text-decoration:none}
+.card .link{margin-left:auto}
+.empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.6rem;text-align:center;padding:2rem}
+.empty .bigclock{font-size:7rem;font-weight:250;line-height:1;letter-spacing:-.02em;margin-bottom:1.2rem}
+.empty .big{font-size:1.5rem;font-weight:600}
+.empty .sub{color:var(--muted)}
+
+/* shelf */
+.shelf{flex:none;height:var(--shelf-h,10.8rem);border-top:1px solid var(--line);padding-top:.75rem;display:grid;gap:2.2rem;
+  grid-template-columns:auto minmax(0,1.4fr) minmax(0,1fr)}
+.shelf.noRecent{grid-template-columns:auto minmax(0,1fr)}
+.shelf section{min-width:0;min-height:0;display:flex;flex-direction:column}
+#srecent{container-type:inline-size}
+.shelf h2{font-size:.9rem;color:var(--muted);margin-bottom:.45rem;white-space:nowrap}
+.shelf h2 .more{color:var(--faint);margin-left:.5rem}
+.plist{display:grid;grid-auto-flow:row;row-gap:.1rem;column-gap:2rem;justify-content:start;overflow:hidden;min-height:0}
+@media (min-width:1700px){.plist{grid-auto-flow:column;grid-template-rows:repeat(4,auto)}}
+.prow{display:flex;align-items:center;gap:.6rem;min-width:0;max-width:22rem}
+.prow .pbtn{display:flex;align-items:center;gap:.55rem;padding:.25rem .3rem;border-radius:.4rem;min-width:0;flex:1 1 auto}
+.prow .pbtn:hover{background:var(--surface)}
+.prow .pt{font-size:.95rem;font-weight:550}
+.prow .ps{font-size:.9rem;color:var(--muted);white-space:nowrap}
+.pdot{width:.5rem;height:.5rem;border-radius:50%;flex:none;border:.12rem solid var(--faint)}
+.pdot.on{background:var(--faint);border-color:var(--faint)}
+.pdot.work{background:var(--live);border-color:var(--live)}
+.pdot.wait{background:var(--wait);border-color:var(--wait)}
+.pdot.bad{border-color:var(--err)}
+.prow .sleep{visibility:hidden}
+.prow:hover .sleep,.prow:focus-within .sleep{visibility:visible}
+.ilist{display:flex;gap:1.1rem;overflow:hidden;min-height:0;flex:1 1 auto}
+.idle{flex:none;width:10rem;display:flex;flex-direction:column;gap:.3rem;position:relative}
+.idle .ibtn{display:flex;flex-direction:column;gap:.3rem;border-radius:.45rem;min-width:0}
+.idle .shot{height:5rem;border-radius:.4rem}
+.idle .it{font-size:.9rem;display:flex;gap:.35rem;align-items:center;min-width:0}
+.idle .ic{font-size:.9rem;color:var(--muted)}
+.idle .acts{position:absolute;top:.35rem;right:.35rem;left:.35rem;z-index:3;display:flex;flex-direction:column;align-items:flex-end;gap:.3rem;visibility:hidden}
+.idle:hover .acts,.idle:focus-within .acts{visibility:visible}
+.acts button{background:var(--surface);color:var(--text);font-size:.9rem;padding:.2rem .55rem;border-radius:.4rem;box-shadow:0 0 0 1px var(--line)}
+.acts button:hover{background:var(--surface2)}
+.rlist{display:flex;flex-direction:column;gap:.15rem;overflow:hidden;min-height:0}
+.rrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:.9rem;align-items:baseline;font-size:.9rem;padding:.2rem 0}
+@container (max-width:27rem){.rrow{grid-template-columns:minmax(0,1fr) auto;padding:.15rem 0 .3rem}.rrow>.swap,.rrow>.err{grid-column:1/-1}}
+.rrow .ra{color:var(--muted);white-space:nowrap}
+.quietnote{font-size:.9rem;color:var(--faint)}
+
+body.offline main,body.offline .shelf{opacity:.45;filter:saturate(.4)}
+body.offline .shot img{filter:none}
+
+/* narrow or short windows: normal page flow with vertical scroll */
+html.flow body{height:auto;min-height:100vh;overflow:visible}
+html.flow .top{flex-wrap:wrap;row-gap:.2rem}
+html.flow #summary,html.flow #conn{order:3;flex-basis:100%}
+html.flow main{flex:none}
+html.flow .grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,22rem),1fr));height:auto;align-content:start}
+html.flow .shot{height:auto;aspect-ratio:16/11}
+html.flow #quiet{height:auto}
+html.flow .empty{height:auto;padding:3rem 1rem}
+html.flow .shelf{height:auto;grid-template-columns:1fr;gap:1.4rem}
+html.flow .plist{grid-auto-flow:row;grid-template-rows:none}
+html.flow .ilist{flex-wrap:wrap}
+html.flow .prow{max-width:none}
+html.flow .prow .sleep{visibility:visible}
+@media (hover:none){.prow .sleep,.idle .acts{visibility:visible}}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1 data-t="agents">Agents</h1>
+  <p id="summary" aria-live="polite"></p>
+  <p id="conn" hidden data-t="lostRetry">No connection to agent-screen, trying again</p>
+  <time id="clock"></time>
+</header>
+<main id="main">
+  <div id="grid" class="grid"></div>
+  <section id="quiet" hidden>
+    <p class="qhead" data-t="didRecently">What agents did recently</p>
+    <div id="qgrid" class="grid"></div>
+  </section>
+  <div id="empty" class="empty" hidden>
+    <p class="bigclock" id="bigclock" aria-hidden="true"></p>
+    <p class="big" id="emptyBig"></p>
+    <p class="sub" id="emptySub"></p>
+  </div>
+</main>
+<footer class="shelf" id="shelf">
+  <section><h2><span data-t="profiles">Profiles</span><span class="more" id="pmore"></span></h2><div class="plist" id="plist"></div></section>
+  <section><h2><span data-t="idle">Open, no agent</span><span class="more" id="imore"></span></h2><div class="ilist" id="ilist"></div><p class="quietnote" id="inone" hidden data-t="none">No such tabs</p></section>
+  <section id="srecent"><h2><span data-t="closed">Recently closed</span><span class="more" id="rmore"></span></h2><div class="rlist" id="rlist"></div></section>
+</footer>
+<script>
+'use strict';
+// Demo data for tests and pictures (test/mock.js), only when this file is opened from disk: wall.html?mock=busy&lang=uk
+const DEMO = new URLSearchParams(location.protocol === 'file:' ? location.search : ''), MOCK = DEMO.get('mock');
+const LANG = DEMO.get('lang') || document.documentElement.lang;   // the daemon writes "lang" of config.json into <html lang>
+const $ = id => document.getElementById(id);
+const grid = $('grid'), qgrid = $('qgrid'), main = $('main');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const S = { st: null, offset: 0, online: true, tiles: new Map(), first: true, layoutKey: '', shelfKey: '' };
+
+/* ---------- small helpers ---------- */
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function setText(e, s) { s = s == null ? '' : String(s); if (e.textContent !== s) e.textContent = s; }
+function now() { return Date.now() + S.offset; }
+function safeUrl(u, kind) { // shot and favicon urls come only from the daemon
+  if (typeof u !== 'string') return null;
+  if (MOCK) return u.startsWith('mock:') || u.startsWith('data:image/svg') ? u : null;
+  return new RegExp('^/' + kind + '/[^/?#]+(\\?[^#]*)?$').test(u) ? u : null;
+}
+
+/* ---------- words ---------- */
+const plural = (n, one, few, many) => { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many; };
+const cap = x => x[0].toUpperCase() + x.slice(1);
+const TEXT = {
+  en: {
+    locale: /^en/.test(navigator.language) ? navigator.language : 'en-GB',
+    noName: 'Untitled', open: 'Open', close: 'Close', pin: 'Pin', unpin: 'Unpin', reopen: 'Reopen', sleep: 'Sleep', openTab: 'Open the tab: ', openProfile: 'Open the profile',
+    waits: 'waiting for you', works: 'working', awake: 'open', asleep: 'asleep', starting: 'starting', broken: 'not responding',
+    reason: { idle: 'closed on its own', blank: 'blank', duplicate: 'duplicate', person: 'closed by you' },
+    failed: 'That did not work', offline: 'no connection', connecting: 'Connecting', lost: 'No connection to agent-screen', retrying: 'Trying again, the page will refresh itself',
+    nothing: 'Agents have not done anything yet', nothingSub: 'As soon as one starts to work in a tab, it shows up here',
+    pinned: 'pinned', isOpen: 'open', closing: 'closing now', closesIn: d => 'closes in ' + d, more: n => 'and ' + n + ' more',
+    now: 'just now', min: n => n + ' min', hours: (h, m) => h + ' h' + (m ? ' ' + m + ' min' : ''), days: n => n + (n === 1 ? ' day' : ' days'), ago: d => d + ' ago',
+    today: t => 'at ' + t, yesterday: t => 'yesterday at ' + t, day: (d, t) => d + ' at ' + t,
+    summary(a, w) {
+      const n = ['', 'one', 'two', 'three', 'four'], total = a + w, tabs = x => (n[x] || x) + (x === 1 ? ' tab' : ' tabs');
+      if (!total) return 'Nobody is working right now';
+      if (!a) return cap(tabs(w)) + (w === 1 ? ' is' : ' are') + ' waiting for you';
+      return 'Working in ' + tabs(total) + (w ? ', ' + (n[w] || w) + (w === 1 ? ' is' : ' are') + ' waiting for you' : '');
+    }
+  },
+  uk: {
+    locale: 'uk-UA', agents: 'Агенти', lostRetry: 'Немає зв’язку з демоном, пробую ще', didRecently: 'Що агенти робили нещодавно', profiles: 'Профілі', idle: 'Відкриті без агентів', none: 'Таких вкладок немає', closed: 'Нещодавно закриті',
+    noName: 'Без назви', open: 'Відкрити', close: 'Закрити', pin: 'Закріпити', unpin: 'Відкріпити', reopen: 'Відкрити знову', sleep: 'Приспати', openTab: 'Відкрити вкладку: ', openProfile: 'Відкрити профіль',
+    waits: 'чекає на тебе', works: 'працює', awake: 'відкритий', asleep: 'спить', starting: 'запускається', broken: 'не відповідає',
+    reason: { idle: 'закрилась сама', blank: 'порожня', duplicate: 'дубль', person: 'закрив ти' },
+    failed: 'Не вийшло', offline: 'немає зв’язку', connecting: 'Підключаюсь', lost: 'Немає зв’язку з демоном', retrying: 'Пробую ще, сторінка оновиться сама',
+    nothing: 'Агенти поки нічого не робили', nothingSub: 'Коли хтось почне працювати у вкладці, вона з’явиться тут',
+    pinned: 'закріплена', isOpen: 'відкрита', closing: 'зараз закриється', closesIn: d => 'закриється за ' + d, more: n => 'і ще ' + n,
+    now: 'щойно', min: n => n + ' хв', hours: (h, m) => h + ' год' + (m ? ' ' + m + ' хв' : ''), days: n => n + ' ' + plural(n, 'день', 'дні', 'днів'), ago: d => d + ' тому',
+    today: t => 'о ' + t, yesterday: t => 'вчора о ' + t, day: (d, t) => d + ' о ' + t,
+    summary(a, w) {
+      const n = ['', 'одна', 'дві', 'три', 'чотири'], total = a + w;
+      if (!total) return 'Зараз ніхто не працює';
+      if (!a) return cap(n[w] || String(w)) + ' ' + plural(w, 'вкладка', 'вкладки', 'вкладок') + ' ' + plural(w, 'чекає', 'чекають', 'чекають') + ' на тебе';
+      return (total === 1 ? 'Працює в одній вкладці' : 'Працюють у ' + total + ' ' + plural(total, 'вкладці', 'вкладках', 'вкладках')) + (w ? ', ' + (n[w] || w) + ' ' + (w === 1 ? 'чекає' : 'чекають') + ' на тебе' : '');
+    }
+  }
+};
+const L = TEXT[LANG] || TEXT.en;
+for (const e of document.querySelectorAll('[data-t]')) if (L[e.dataset.t]) e.textContent = L[e.dataset.t];
+if (L.agents) document.title = L.agents;
+
+function dur(ms) {
+  const m = Math.floor(Math.max(0, ms) / 60000), h = Math.floor(m / 60);
+  return m < 1 ? L.now : m < 60 ? L.min(m) : h < 24 ? L.hours(h, m % 60) : L.days(Math.floor(h / 24));
+}
+function ago(ms) { return ms < 60000 ? L.now : L.ago(dur(ms)); }
+const fmtTime = new Intl.DateTimeFormat(L.locale, { hour: '2-digit', minute: '2-digit' });
+const fmtDay = new Intl.DateTimeFormat(L.locale, { day: 'numeric', month: 'short' });
+function at(ts) {
+  const d = new Date(ts), t = new Date(now());
+  const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(t) - day(d)) / 864e5), hm = fmtTime.format(d);
+  return diff === 0 ? L.today(hm) : diff === 1 ? L.yesterday(hm) : L.day(fmtDay.format(d), hm);
+}
+
+/* ---------- API ---------- */
+async function post(path, item) {
+  try {
+    const r = MOCK ? await mockApi(path) : await fetch(path, { method: 'POST', headers: { 'x-wall': '1', 'content-type': 'application/json' }, body: '{}' });
+    if (!r.ok) {
+      let msg = L.failed;
+      try { const j = await r.json(); if (j && j.error) msg += ': ' + j.error; } catch (e) {}
+      showErr(item, msg);
+    }
+  } catch (e) { showErr(item, L.failed + ': ' + L.offline); }
+}
+function showErr(item, msg) {
+  if (!item || !item.err) return;
+  setText(item.err, msg);
+  item.el.classList.add('has-err');
+  clearTimeout(item.errT);
+  item.errT = setTimeout(() => item.el.classList.remove('has-err'), 8000);
+}
+
+/* ---------- screenshot with double buffer: decode first, one request in flight, keep only the newest wanted ---------- */
+class Shot {
+  constructor(box, label) {
+    this.box = box; this.ph = el('span', 'ph'); box.append(this.ph);
+    this.imgs = [el('img'), el('img')];
+    for (const i of this.imgs) { i.alt = ''; i.decoding = 'async'; i.hidden = true; box.append(i); }
+    this.front = null; this.cur = null; this.want = null; this.busy = false; this.alive = true;
+    this.setLabel(label);
+  }
+  setLabel(s) { setText(this.ph, s || ''); }
+  set(url) {
+    url = safeUrl(url, 'shot');
+    if (!url || url === this.cur || url === this.want) return;
+    this.want = url;
+    if (!this.busy) this.next();
+  }
+  next() {
+    const url = this.want; this.want = null;
+    if (!url || !this.alive) return;
+    this.busy = true;
+    const back = this.imgs[this.front === this.imgs[0] ? 1 : 0];
+    back.src = MOCK ? mockSrc(url) : url;
+    back.decode().then(() => {
+      if (!this.alive) return;
+      back.hidden = false; back.classList.add('front');
+      if (this.front) this.front.classList.remove('front');
+      this.front = back; this.cur = url; this.ph.hidden = true;
+    }, () => {}).finally(() => { this.busy = false; if (this.want && this.alive) this.next(); });
+  }
+  kill() { this.alive = false; this.want = null; }
+}
+
+/* ---------- live tiles ---------- */
+function makeTile(t) {
+  const v = { id: t.id };
+  v.el = el('button', 'tile'); v.el.type = 'button';
+  const box = el('div', 'shot'); v.shot = new Shot(box);
+  const meta = el('div', 'meta'), lines = el('div', 'lines');
+  v.fav1 = el('img', 'fav'); v.fav1.alt = '';
+  v.what = el('span', 'one');
+  const l1 = el('div', 'l1'); l1.append(v.fav1, v.what);
+  v.fav2 = el('img', 'fav'); v.fav2.alt = '';
+  v.host = el('span', 'one host'); v.sep2 = el('span', 'sep', '·'); v.title = el('span', 'one');
+  const l2 = el('div', 'l2'); l2.append(v.fav2, v.host, v.sep2, v.title);
+  v.dot = el('span', 'dot'); v.who = el('span', 'one'); v.sep3 = el('span', 'sep', '·'); v.act = el('span', 'one act'); v.dur = el('span', 'dur');
+  const l3 = el('div', 'l3 swap'); l3.append(v.dot, v.who, v.sep3, v.act, v.dur);
+  v.err = el('div', 'err one');
+  lines.append(l1, l2, l3, v.err);
+  meta.append(lines, el('span', 'btn', L.open));
+  v.el.append(box, meta);
+  v.el.addEventListener('click', () => post('/api/tab/' + encodeURIComponent(v.id) + '/open', v));
+  return v;
+}
+function setFav(img, url) { url = safeUrl(url, 'icon'); if (!url) { img.hidden = true; return; } img.hidden = false; const s = MOCK ? mockSrc(url) : url; if (img.getAttribute('src') !== s) img.src = s; }
+function updateTile(v, t, wait) {
+  v.t = t; v.wait = wait;
+  v.el.classList.toggle('wait', wait);
+  const what = t.what || t.title || t.host || L.noName;
+  setText(v.what, what);
+  setText(v.host, t.host || '');
+  const showTitle = !!(t.what && t.title);
+  setText(v.title, showTitle ? t.title : '');
+  v.sep2.hidden = !(showTitle && t.host);
+  setFav(v.fav1, t.icon); setFav(v.fav2, t.icon);
+  setText(v.who, wait ? (t.who ? t.who + ' · ' + L.waits : cap(L.waits)) : (t.who || ''));
+  setText(v.act, wait ? '' : (t.action || ''));
+  v.sep3.hidden = !(v.who.textContent && v.act.textContent);
+  v.shot.setLabel(t.host || '');
+  v.shot.set(t.shot);
+  v.el.setAttribute('aria-label', (wait ? cap(L.waits) + '. ' : '') + L.openTab + what + (t.host ? ', ' + t.host : ''));
+}
+function renderTiles(list) {
+  const seen = new Set();
+  let ref = grid.firstElementChild;
+  for (const [t, wait] of list) {
+    if (seen.has(t.id)) continue;
+    seen.add(t.id);
+    let v = S.tiles.get(t.id), fresh = false;
+    if (!v) { v = makeTile(t); S.tiles.set(t.id, v); fresh = true; }
+    updateTile(v, t, wait);
+    if (v.el !== ref) grid.insertBefore(v.el, ref); else ref = ref.nextElementSibling;
+    if (fresh && !S.first && !reduced.matches) { v.el.classList.add('enter'); requestAnimationFrame(() => requestAnimationFrame(() => v.el.classList.remove('enter'))); }
+  }
+  for (const [id, v] of S.tiles) if (!seen.has(id)) { S.tiles.delete(id); leave(v); }
+}
+function leave(v) {
+  v.shot.kill();
+  if (reduced.matches || S.first || !v.el.isConnected) { v.el.remove(); return; }
+  const r = v.el.getBoundingClientRect(), m = main.getBoundingClientRect();
+  Object.assign(v.el.style, { left: (r.left - m.left) + 'px', top: (r.top - m.top) + 'px', width: r.width + 'px', height: r.height + 'px' });
+  v.el.classList.add('ghost'); v.el.tabIndex = -1; main.append(v.el);
+  requestAnimationFrame(() => v.el.classList.add('leaving'));
+  setTimeout(() => v.el.remove(), 400);
+}
+
+/* ---------- keyed list helper for shelf and quiet ---------- */
+function sync(box, items, map, make, update) {
+  const seen = new Set(); let ref = box.firstElementChild, changed = false;
+  for (const it of items) {
+    const key = it.id != null ? it.id : it.name;
+    if (seen.has(key)) continue; seen.add(key);
+    let v = map.get(key);
+    if (!v) { v = make(it); map.set(key, v); changed = true; }
+    update(v, it);
+    if (v.el !== ref) { box.insertBefore(v.el, ref); changed = true; } else ref = ref.nextElementSibling;
+  }
+  for (const [k, v] of map) if (!seen.has(k)) { if (v.shot) v.shot.kill(); v.el.remove(); map.delete(k); changed = true; }
+  return changed;
+}
+const P = new Map(), I = new Map(), R = new Map(), Q = new Map();
+
+function makeProfile(p) {
+  const v = { name: p.name }; v.el = el('div', 'prow');
+  v.btn = el('button', 'pbtn'); v.btn.type = 'button';
+  v.dot = el('span', 'pdot'); v.t = el('span', 'pt one'); v.s = el('span', 'ps swap'); v.err = el('span', 'err one');
+  v.btn.append(v.dot, v.t, v.s, v.err);
+  v.sleep = el('button', 'link sleep', L.sleep); v.sleep.type = 'button';
+  v.el.append(v.btn, v.sleep);
+  v.btn.addEventListener('click', () => post('/api/profile/' + encodeURIComponent(v.name) + '/open', v));
+  v.sleep.addEventListener('click', () => post('/api/profile/' + encodeURIComponent(v.name) + '/sleep', v));
+  return v;
+}
+function updateProfile(v, p) {
+  const st = S.st, busy = st.active.some(t => t.profile === p.name), waits = st.waiting.some(t => t.profile === p.name);
+  const word = p.state === 'awake' ? (waits ? L.waits : busy ? L.works : L.awake) : (L[p.state] || L.asleep);
+  setText(v.t, p.title || p.name); setText(v.s, word);
+  v.btn.title = p.note || '';
+  v.btn.setAttribute('aria-label', (p.title || p.name) + ', ' + word + '. ' + L.openProfile);
+  v.dot.className = 'pdot' + (p.state === 'awake' ? (waits ? ' wait' : busy ? ' work' : ' on') : p.state === 'broken' ? ' bad' : '');
+  v.sleep.hidden = !(p.managed && p.state === 'awake');
+}
+function makeIdle(t) {
+  const v = { id: t.id }; v.el = el('div', 'idle');
+  v.btn = el('button', 'ibtn'); v.btn.type = 'button';
+  const box = el('div', 'shot'); v.shot = new Shot(box);
+  v.fav = el('img', 'fav'); v.fav.alt = ''; v.title = el('span', 'one');
+  const it = el('span', 'it'); it.append(v.fav, v.title);
+  v.c = el('span', 'ic one swap'); v.err = el('span', 'err one');
+  v.btn.append(box, it, v.c, v.err);
+  const acts = el('div', 'acts');
+  v.pin = el('button', '', L.pin); v.pin.type = 'button';
+  const close = el('button', '', L.close); close.type = 'button';
+  acts.append(v.pin, close);
+  v.el.append(v.btn, acts);
+  v.btn.addEventListener('click', () => post('/api/tab/' + encodeURIComponent(v.id) + '/open', v));
+  v.pin.addEventListener('click', () => post('/api/tab/' + encodeURIComponent(v.id) + (v.t.pinned ? '/unpin' : '/pin'), v));
+  close.addEventListener('click', () => post('/api/tab/' + encodeURIComponent(v.id) + '/close', v));
+  return v;
+}
+function updateIdle(v, t) {
+  v.t = t;
+  setText(v.title, t.title || t.host || L.noName); setFav(v.fav, t.icon);
+  setText(v.pin, t.pinned ? L.unpin : L.pin);
+  v.shot.setLabel(t.host || ''); v.shot.set(t.shot);
+  v.btn.setAttribute('aria-label', L.openTab + (t.title || t.host || ''));
+}
+function makeRecent(r) {
+  const v = { id: r.id }; v.el = el('div', 'rrow');
+  v.t = el('span', 'one swap'); v.err = el('span', 'err one'); v.a = el('span', 'ra');
+  v.btn = el('button', 'link', L.reopen); v.btn.type = 'button';
+  v.el.append(v.t, v.err, v.a, v.btn);
+  v.btn.addEventListener('click', () => post('/api/recent/' + encodeURIComponent(v.id) + '/reopen', v));
+  return v;
+}
+function updateRecent(v, r) { v.r = r; setText(v.t, r.what || r.title || r.host || L.noName); v.t.title = r.url || ''; }
+function makeCard(r) {
+  const v = { id: r.id }; v.el = el('div', 'card');
+  const box = el('div', 'shot'); v.shot = new Shot(box);
+  v.what = el('span', 'one'); const l1 = el('div', 'l1'); l1.append(v.what);
+  v.fav = el('img', 'fav'); v.fav.alt = ''; v.host = el('span', 'one'); v.sep = el('span', 'sep', '·'); v.who = el('span', 'one');
+  const l2 = el('div', 'l2'); l2.append(v.fav, v.host, v.sep, v.who);
+  v.when = el('span', 'one swap'); v.err = el('span', 'err one');
+  v.btn = el('button', 'link', L.reopen); v.btn.type = 'button';
+  const l4 = el('div', 'l4'); l4.append(v.when, v.err, v.btn);
+  const meta = el('div', 'meta'), lines = el('div', 'lines'); lines.append(l1, l2, l4); meta.append(lines);
+  v.el.append(box, meta);
+  v.btn.addEventListener('click', () => post('/api/recent/' + encodeURIComponent(v.id) + '/reopen', v));
+  return v;
+}
+function updateCard(v, r) {
+  v.r = r;
+  setText(v.what, r.what || r.title || r.host || L.noName);
+  setText(v.host, r.host || ''); setText(v.who, r.who || ''); v.sep.hidden = !(r.host && r.who);
+  setFav(v.fav, r.icon || null);
+  v.shot.setLabel(r.host || ''); v.shot.set(r.shot);
+}
+
+/* ---------- render ---------- */
+function render() {
+  const st = S.st;
+  if (!st) {
+    $('grid').hidden = true; $('quiet').hidden = true; $('shelf').hidden = !S.online ? true : false;
+    $('empty').hidden = false;
+    setText($('emptyBig'), S.online ? L.connecting : L.lost);
+    setText($('emptySub'), S.online ? '' : L.retrying);
+    setText($('summary'), '');
+    return;
+  }
+  $('shelf').hidden = false;
+  const live = [...(st.waiting || []).map(t => [t, true]), ...(st.active || []).map(t => [t, false])];
+  const quiet = live.length === 0, recent = st.recent || [];
+  renderTiles(live);
+  grid.hidden = quiet;
+  $('quiet').hidden = !quiet || !recent.length;
+  $('empty').hidden = !quiet || !!recent.length;
+  if (quiet && !recent.length) {
+    setText($('emptyBig'), L.nothing);
+    setText($('emptySub'), L.nothingSub);
+  }
+  setText($('summary'), L.summary((st.active || []).length, (st.waiting || []).length));
+  // shelf
+  sync($('plist'), st.profiles || [], P, makeProfile, updateProfile);
+  const ich = sync($('ilist'), st.idle || [], I, makeIdle, updateIdle);
+  $('inone').hidden = !!(st.idle || []).length; $('ilist').hidden = !(st.idle || []).length;
+  const rch = sync($('rlist'), quiet ? [] : recent, R, makeRecent, updateRecent);
+  $('srecent').hidden = quiet;
+  $('shelf').classList.toggle('noRecent', quiet);
+  // quiet cards: capacity decided by layout
+  S.quietList = recent;
+  layout(ich || rch);
+  refreshTimes();
+  S.first = false;
+}
+function colsFor(n) { return n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : n <= 16 ? 4 : Math.ceil(Math.sqrt(n)); }
+function kFor(n) { return n <= 1 ? 1.4 : n === 2 ? 1.25 : n <= 4 ? 1.15 : n <= 9 ? 1.02 : 1; }
+
+// size a grid so n items fit the box: returns nothing, sets css vars on the grid
+function fit(g, n, cols, w, h, maxR, sample) {
+  const rows = Math.ceil(n / cols), rem = parseFloat(getComputedStyle(document.documentElement).fontSize), gap = rem;
+  g.style.setProperty('--cols', cols);
+  const cellW = Math.floor((w - gap * (cols - 1)) / cols), cellH = Math.floor((h - gap * (rows - 1)) / rows);
+  g.style.setProperty('--tw', cellW + 'px');
+  g.style.setProperty('--sh', '10px');
+  const box = sample.querySelector('.shot');
+  const chromeH = sample.offsetHeight - box.offsetHeight, chromeW = sample.offsetWidth - box.offsetWidth;
+  let sw = cellW - chromeW, sh = cellH - chromeH;
+  if (sw / sh < 16 / 11) sh = sw * 11 / 16;
+  if (sw / sh > maxR) sw = sh * maxR;
+  g.style.setProperty('--tw', Math.floor(sw + chromeW) + 'px');
+  g.style.setProperty('--sh', Math.max(0, Math.floor(sh)) + 'px');
+  return { cellH, chromeH };
+}
+function layout(force) {
+  const flow = innerWidth < 720 || innerHeight < 520;
+  document.documentElement.classList.toggle('flow', flow);
+  const st = S.st; if (!st) return;
+  const n = S.tiles.size, quiet = n === 0;
+  const key = [flow, n, quiet, quiet ? (S.quietList || []).length : 0, main.clientWidth, main.clientHeight, innerWidth, innerHeight].join('|');
+  if (!force && key === S.layoutKey) return;
+  S.layoutKey = key;
+  if (!quiet) {
+    grid.style.setProperty('--k', kFor(n));
+    grid.classList.toggle('dense', n > 9);
+    if (flow) { grid.style.removeProperty('--sh'); grid.style.removeProperty('--tw'); grid.style.removeProperty('--cols'); }
+    else {
+      const sample = grid.querySelector('.tile:not(.ghost)');
+      const maxR = n <= 2 ? 1.6 : n > 9 ? 3.4 : 2.6;
+      const r = fit(grid, n, colsFor(n), main.clientWidth, main.clientHeight, maxR, sample);
+      if (n <= 9 && r.chromeH > r.cellH * .42) { grid.classList.add('dense'); fit(grid, n, colsFor(n), main.clientWidth, main.clientHeight, maxR, sample); }
+    }
+  } else {
+    layoutQuiet(flow);
+  }
+  fitShelf(flow);
+}
+function layoutQuiet(flow) {
+  const list = S.quietList || [];
+  if (flow || !list.length) {
+    sync(qgrid, list.slice(0, 8), Q, makeCard, updateCard);
+    for (const p of ['--sh', '--tw', '--cols']) qgrid.style.removeProperty(p);
+    return;
+  }
+  if (!Q.size) sync(qgrid, list.slice(0, 1), Q, makeCard, updateCard);
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), gap = rem;
+  const sample = qgrid.firstElementChild, box = sample.querySelector('.shot');
+  const chromeH = sample.offsetHeight - box.offsetHeight, chromeW = sample.offsetWidth - box.offsetWidth;
+  const w = qgrid.clientWidth, h = qgrid.clientHeight;
+  let best = null;
+  for (let rows = 1; rows <= 3; rows++) for (let cols = 1; cols <= 6; cols++) {
+    const n = Math.min(list.length, rows * cols, 8);
+    if (n <= (rows - 1) * cols || n < cols) continue; // no empty rows or columns
+    let sw = (w - gap * (cols - 1)) / cols - chromeW, sh = (h - gap * (rows - 1)) / rows - chromeH;
+    if (sw < rem * 16 || sh < rem * 8) continue;
+    sh = Math.min(sh, sw * 11 / 16); sw = Math.min(sw, sh * 1.9);
+    const score = sw * sh;
+    if (!best || n > best.n || (n === best.n && score > best.score)) best = { score, rows, cols, n };
+  }
+  if (!best) best = { rows: 1, cols: 1, n: 1 };
+  sync(qgrid, list.slice(0, best.n), Q, makeCard, updateCard);
+  fit(qgrid, best.n, best.cols, w, h, 1.9, qgrid.firstElementChild);
+}
+function fitShelf(flow) {
+  const pl = $('plist'), il = $('ilist'), rl = $('rlist');
+  // offsetTop/Left are relative to the offset parent; make lists their own reference
+  pl.style.position = il.style.position = rl.style.position = 'relative';
+  const fix = (box, items, vertical, more) => {
+    for (const v of items) v.el.hidden = false;
+    let hidden = 0;
+    if (!flow) {
+      const bw = box.clientWidth, bh = box.clientHeight;
+      for (const v of items) { const e = v.el; v._over = vertical ? e.offsetTop + e.offsetHeight > bh + 1 : e.offsetLeft + e.offsetWidth > bw + 1; if (v._over) hidden++; }
+      for (const v of items) if (v._over) v.el.hidden = true;
+    }
+    if (more) setText(more, hidden ? L.more(hidden) : '');
+  };
+  fix(pl, [...P.values()], getComputedStyle(pl).gridAutoFlow.startsWith('row'), $('pmore'));
+  fix(il, [...I.values()], false, $('imore'));
+  fix(rl, [...R.values()], true, $('rmore'));
+}
+function refreshTimes() {
+  const hm = fmtTime.format(new Date()); setText($('clock'), hm); setText($('bigclock'), S.st && !S.tiles.size ? hm : '');
+  const st = S.st; if (!st) return;
+  const t0 = now();
+  for (const v of S.tiles.values()) setText(v.dur, v.wait ? dur(t0 - (v.t.lastAt || v.t.since)) : dur(t0 - v.t.since));
+  for (const v of I.values()) {
+    const t = v.t; setText(v.c, t.pinned ? L.pinned : t.closesAt ? (t.closesAt - t0 > 60000 ? L.closesIn(dur(t.closesAt - t0)) : L.closing) : L.isOpen);
+  }
+  for (const v of R.values()) setText(v.a, ago(t0 - v.r.endedAt));
+  for (const v of Q.values()) {
+    const r = v.r, len = r.endedAt - r.startedAt;
+    setText(v.when, at(r.endedAt) + (len >= 60000 ? ', ' + dur(len) : '') + (L.reason[r.reason] ? ', ' + L.reason[r.reason] : ''));
+  }
+}
+
+/* ---------- connection ---------- */
+let es = null, retryT = 0, lastMsg = 0;
+function apply(st) {
+  if (!st || typeof st !== 'object') return;
+  if (S.st && st.now < S.st.now) return;
+  S.st = st; S.offset = st.now - Date.now(); lastMsg = Date.now();
+  setOnline(true); render();
+}
+function setOnline(on) {
+  if (S.online === on) return;
+  S.online = on;
+  document.body.classList.toggle('offline', !on && !!S.st);
+  $('conn').hidden = on; $('summary').hidden = !on;
+  if (!S.st) render();
+}
+function connect() {
+  if (document.hidden) return;
+  if (MOCK) { mockStart(); return; }
+  if (es) return;
+  clearTimeout(retryT);
+  es = new EventSource('/api/stream');
+  es.onmessage = e => { try { apply(JSON.parse(e.data)); } catch (x) {} };
+  es.onerror = () => drop();
+  fetch('/api/state').then(r => r.ok ? r.json() : null).then(apply, () => {});
+}
+function disconnect() { if (es) { es.close(); es = null; } clearTimeout(retryT); if (MOCK) mockStop(); }
+function drop() { disconnect(); setOnline(false); retryT = setTimeout(connect, 3000); }
+document.addEventListener('visibilitychange', () => document.hidden ? disconnect() : connect());
+setInterval(() => {
+  if (document.hidden) return;
+  if (es && Date.now() - lastMsg > 40000) drop();
+  refreshTimes();
+}, 1000);
+let rzT = 0;
+addEventListener('resize', () => { cancelAnimationFrame(rzT); rzT = requestAnimationFrame(() => layout(true)); });
+
+render();
+if (MOCK) { const j = document.createElement('script'); j.src = 'test/mock.js'; j.onload = connect; document.head.append(j); }
+else connect();
+</script>
+</body>
+</html>

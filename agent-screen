@@ -1,0 +1,36 @@
+#!/bin/bash
+# agent-screen: tell the wall who works in a tab and why. Runs on the Mac.
+#   agent-screen say  <port|profile> "who" "what is being done" [targetId]     label the newest tab (or that one)
+#   agent-screen wait <port|profile> "who" "what the person must do" [targetId]  tab waits for a person, never auto-closed
+#   agent-screen done <port|profile> [targetId]                                 stop waiting
+#   agent-screen keep <port|profile> <minutes> [targetId]                       do not close it for that long
+#   agent-screen list                                                           what is open now
+set -euo pipefail
+C=~/.local/share/agent-screen/config.json
+U=http://127.0.0.1:${AGENT_SCREEN_PORT:-$(/usr/bin/plutil -extract uiPort raw -o - "$C" 2>/dev/null || echo 18790)}
+j() { /usr/bin/python3 - "$@" <<'PY'
+import json,sys
+a=sys.argv[1:]; o={}
+for k,v in zip(a[::2],a[1::2]):
+    if v=='': continue
+    o[k]={'true':True,'false':False}.get(v,v)
+p=o.pop('at'); o['port' if p.isdigit() else 'profile']=p
+print(json.dumps(o))
+PY
+}
+post() { curl -sS -m 10 -X POST -H 'x-wall: 1' -d "$1" "$U/api/say"; echo; }
+case "${1:-}" in
+  say)  post "$(j at "$2" who "${3:-}" what "${4:-}" targetId "${5:-}")" ;;
+  wait) post "$(j at "$2" who "${3:-}" what "${4:-}" targetId "${5:-}" wait true)" ;;
+  done) post "$(j at "$2" targetId "${3:-}" wait false)" ;;
+  keep) post "$(j at "$2" keepMin "$3" targetId "${4:-}")" ;;
+  list) curl -sS -m 10 "$U/api/state" | /usr/bin/python3 -c '
+import json,sys
+s=json.load(sys.stdin)
+for p in s["profiles"]: print("%-10s %5d  %-9s tabs %d  %s" % (p["name"],p["port"],p["state"],p["tabs"],p["title"]))
+for k in ("waiting","active","idle"):
+    for t in s[k]:
+        left="" if not t["closesAt"] else " closes in %d min" % max(0,(t["closesAt"]-s["now"])//60000)
+        print("%-8s %-10s %s  %s  [%s] %s%s" % (k,t["profile"],t["id"],t["host"],t["who"],t["what"] or t["title"][:60],left))' ;;
+  *) sed -n '2,8p' "$0"; exit 2 ;;
+esac

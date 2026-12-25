@@ -1,0 +1,7 @@
+node_modules
+package-lock.json
+test/.canary/
+/config.json
+*.png
+!docs/*.png
+.DS_Store
